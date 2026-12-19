@@ -100,6 +100,19 @@ class Move:
         collision, or step budget) - re-plan instead of assuming you arrived.
     steps_used / max_steps: simulator steps consumed / allowed.
     terminated / truncated: episode flags after the move.
+    peak_step_mm: largest commanded travel in one step (mm).
+    watch: with ``watch=True`` and an object in the fingers, what the grip
+        check saw while moving: ``held`` (the object), ``lifted_at_step``
+        (step it came clear of its support; 0 = already airborne, None =
+        never), ``slip_mm`` (slip in the fingers during the call),
+        ``slowdowns`` (times slip halved the speed), ``force_n`` (grip force
+        target at the end, raised 1.5x per slowdown under force control),
+        ``lost`` (it left the fingers: the motion stopped there).  None
+        otherwise.
+    guard: with ``guard_n > 0``, ``stopped`` (an unexpected contact stopped
+        the motion), ``step``, ``reason`` (``"hand"``: the gripper pressed on
+        something other than the held object; ``"held_object"``: the lifted
+        object pushed on something) and ``force_n``.  None otherwise.
     """
 
     target_xyz: tuple[float, float, float]
@@ -110,6 +123,9 @@ class Move:
     max_steps: int
     terminated: bool
     truncated: bool
+    peak_step_mm: float = 0.0
+    watch: dict[str, Any] | None = None
+    guard: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -173,6 +189,133 @@ class Release:
 
 
 @dataclass(frozen=True)
+class Grasp:
+    """Outcome of ``grasp``.
+
+    contact: a finger touched something before the fingers closed fully.
+    contact_step: env step (within this call) of the first contact.
+    settled: the larger finger force held within 15% of ``target_n`` for 5 steps.
+    force_n: (left, right) finger normal force (N) when the call returned.
+    peak_n: (left, right) highest finger normal force (N) during the call.
+    """
+
+    target_n: float
+    contact: bool
+    contact_step: int | None
+    settled: bool
+    force_n: tuple[float, float]
+    peak_n: tuple[float, float]
+    steps_used: int
+    gripper_opening: float
+    terminated: bool
+    truncated: bool
+
+
+@dataclass(frozen=True)
+class Place:
+    """Outcome of ``place``.
+
+    contact: the object touched down (its support force reached the threshold).
+    dropped: the object left the fingers during the descent.
+    blocked: the gripper would reach something before the object touched
+        down; it stopped short of it (or lifted off it) and released nothing.
+    blocked_by: what the gripper ran into (e.g. ``"basket_1"``), or None.
+    hand_force_at_block_n: how hard the gripper pressed on it when it stopped.
+    drop_if_released_m: when blocked, how far the object would fall if
+        released there (None otherwise).
+    shift_m: (dx, dy) sideways shift ``place`` made first so the object, not
+        the gripper, lands first; (0, 0) when none was needed or none helped.
+    descended_m: how far the gripper went down before stopping.
+    support_at_contact_n: support force on the object when the descent stopped.
+    support_peak_n: highest support force during the call (the set-down impact).
+    released: the gripper was opened (only after a touch-down).
+    tip_risk: ``guard_tip`` refused: the object would tip or slide if released
+        where it touches down; nothing moved.
+    landing_stable: the prediction behind it, made before the descent from the
+        collision geometry (None when there is nothing below within 0.3 m):
+        whether the object, released where it first touches down, stays put
+        (its centre of mass is over the corners that rest on something).
+    com_margin_mm: how far the centre of mass lies inside that support area
+        (negative: outside, it tips over that edge; None: no corner rests).
+    max_gap_mm: largest gap under a corner of its bottom face at the
+        touch-down (a rim under one end leaves the other end in the air).
+    support_on: what it would rest on.
+    hand_first: (``preview``) the gripper would touch something (``blocked_by``)
+        before the object touches down: ``place`` would stop short.
+    object_drop_m: (``preview``) how far the object is above where it would
+        first touch down.
+    """
+
+    contact: bool
+    dropped: bool
+    blocked: bool
+    blocked_by: str | None
+    hand_force_at_block_n: float
+    descended_m: float
+    support_at_contact_n: float
+    support_peak_n: float
+    released: bool
+    steps_used: int
+    final_eef_pos: tuple[float, float, float]
+    terminated: bool
+    truncated: bool
+    drop_if_released_m: float | None = None
+    shift_m: tuple[float, float] = (0.0, 0.0)
+    tip_risk: bool = False
+    landing_stable: bool | None = None
+    com_margin_mm: float | None = None
+    max_gap_mm: float | None = None
+    support_on: str | None = None
+    hand_first: bool | None = None
+    object_drop_m: float | None = None
+
+
+@dataclass(frozen=True)
+class GripForce:
+    """Finger contact force the simulator measured during the latest motion call.
+
+    mode: ``"force"`` while a ``grasp`` force target is active, else ``"stock"``.
+    target_n: the active force target (None in stock mode).
+    force_n: (left, right) finger normal force (N) at the end of that call.
+    peak_n: (left, right) highest finger normal force (N) during that call.
+    touching: a finger touches a non-robot object.
+    opening_m: finger separation (m).
+    held: the object the fingers press on at the end of the call (None if none).
+    held_at_start: the object they pressed on when the call began.
+    slip_mm: largest displacement (mm) of the held object relative to the
+        gripper during the call.  A firm hold shows a few mm of settling; an
+        object left behind while the gripper rises shows the rise.
+    object: the held or last-held object (what ``support_*`` refer to).
+    support_n: normal force (N) between that object and anything other than
+        the robot at the end of the call (its weight when resting free).
+    support_peak_n: highest such force during the call - the impact of
+        setting it down, of a drop after release, or of a collision.
+    weight_n: that object's weight (N).
+    in_hand_m: in-hand pose sensing - while holding, the held object's centre
+        minus the gripper position ``eef_pos`` (world axes, m), so the object
+        sits at ``eef_pos + in_hand_m``; None while nothing is held.
+    tilt_deg: the held object's tilt from upright (deg); None while nothing
+        is held.
+    """
+
+    mode: str
+    target_n: float | None
+    force_n: tuple[float, float]
+    peak_n: tuple[float, float]
+    touching: bool
+    opening_m: float
+    held: str | None = None
+    held_at_start: str | None = None
+    slip_mm: float = 0.0
+    object: str | None = None
+    support_n: float = 0.0
+    support_peak_n: float = 0.0
+    weight_n: float | None = None
+    in_hand_m: tuple[float, float, float] | None = None
+    tilt_deg: float | None = None
+
+
+@dataclass(frozen=True)
 class Pick:
     """Outcome of ``pi0_pick``.
 
@@ -225,6 +368,9 @@ class Segment:
     box: mask bounding box as reported by SAM3, or None.
     overlay_artifact: name of the saved overlay image (``artifact()`` loads it).
     error: why nothing was found, or None.
+    center_xyz: the object's centre: x/y midpoint of the mask's top 1 cm (a
+        bowl's rim, a plate's face), z its top.  Unlike ``world_xyz`` it is
+        not pulled towards the side facing the camera; aim at it.
     """
 
     found: bool
@@ -235,6 +381,7 @@ class Segment:
     step: int
     overlay_artifact: str | None
     error: str | None
+    center_xyz: tuple[float, float, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -272,6 +419,9 @@ RESULT_TYPES: tuple[type, ...] = (
     Rotation,
     Gripper,
     Release,
+    Grasp,
+    Place,
+    GripForce,
     Pick,
     Contact,
     Segment,
@@ -286,6 +436,8 @@ STATEFUL_TOOLS = frozenset(
         "rotate_wrist",
         "rotate_pitch",
         "set_gripper",
+        "grasp",
+        "place",
         "release",
         "pi0_pick",
         "pi0_doubled",
@@ -310,6 +462,11 @@ def _tuple3(value: Any) -> tuple[float, float, float] | None:
     if len(vals) != 3:
         return None
     return vals  # type: ignore[return-value]
+
+
+def _pair(value: Any) -> tuple[float, float]:
+    vals = tuple(float(v) for v in (value or (0.0, 0.0)))
+    return (vals[0], vals[1]) if len(vals) == 2 else (0.0, 0.0)
 
 
 def _gripper(value: float) -> float:
@@ -340,6 +497,14 @@ class LiberoRobot(RobotBase):
     takes a ``gripper`` argument that is *held for the whole motion*; carrying
     an object with the default ``gripper=-1`` silently drops it.
 
+    ``+1`` always squeezes with the full ~20 N.  ``grasp(force_n)`` instead
+    closes with a regulated finger force (continuous, up to 20 N); while it is
+    active, motions with ``gripper=+1`` keep that force and ``-1`` / ``release``
+    end it.  ``grip_state()`` reports the finger forces of the latest motion,
+    plus contact telemetry a fingertip tactile array and wrist force sensor
+    would give: which object is held, how far it slipped in the fingers, and
+    the peak contact force between it and its support (placement impact).
+
     Perception is camera based: the scene is observed through a fixed
     ``agentview`` camera (global layout) and a ``wrist`` camera (close range).
     Object poses are never given; use ``segment`` / ``back_project`` on the
@@ -348,6 +513,7 @@ class LiberoRobot(RobotBase):
 
     OPEN: float = -1.0
     CLOSE: float = 1.0
+    _last_grip: dict[str, Any] | None = None
 
     NAME: ClassVar[str] = "libero"
     CAMERAS: ClassVar[tuple[str, ...]] = ("agentview", "wrist")
@@ -495,6 +661,7 @@ class LiberoRobot(RobotBase):
             overlay_artifact=payload.get("overlay_artifact"),
             error=(str(payload["error"]) if payload.get("error") else None)
             or (str(payload["world_error"]) if payload.get("world_error") else None),
+            center_xyz=_tuple3(payload.get("center_xyz")),
         )
 
     def back_project(
@@ -597,6 +764,12 @@ class LiberoRobot(RobotBase):
         target_yaw: float | None = None,
         yaw_step_clip: float = 0.10,
         action_scale: float = 0.05,
+        via: list[list[float]] | None = None,
+        accel_mm: float = 0.0,
+        watch: bool = False,
+        lift_clip: float = 0.01,
+        slip_mm: float = 2.0,
+        guard_n: float = 0.0,
     ) -> Move:
         """Servo the gripper to a world-frame position, holding its orientation.
 
@@ -612,11 +785,34 @@ class LiberoRobot(RobotBase):
             target_yaw: optional world yaw (rad) to servo simultaneously.
             yaw_step_clip: per-step yaw cap (rad) when ``target_yaw`` is set.
             action_scale: OSC action scale; leave at the default.
+            via: waypoints passed on the way to ``xyz`` without stopping
+                (the next one takes over within 3 cm); each leg may move at
+                most 0.30 m in x/y.
+            accel_mm: > 0 ramps the per-step travel up by this many mm per
+                step and brakes in time to stop at ``xyz``, up to
+                ``step_clip`` (then a vector norm, max 0.05).  0: plain servo.
+            watch: verify the grip while moving (only when an object is held
+                at the start): travel stays under ``lift_clip`` until the
+                object is clear of its support, every further ``slip_mm`` of
+                slip halves the speed (and raises a ``grasp`` force 1.5x),
+                and losing the object stops the motion.  See ``Move.watch``.
+            lift_clip: per-step travel cap until lift-off (m).
+            slip_mm: slip in the fingers that triggers a slowdown (mm).
+            guard_n: > 0 stops at the first unexpected contact above this
+                force (N; 1.0 is a light touch): the gripper pressing on
+                anything but the held object, or the lifted object bumping
+                into something.  See ``Move.guard``.  Leave 0 for moves that
+                must touch (descending onto the target, setting down).
         Returns:
             Move; check ``reached`` - a stalled servo returns normally.
         """
         target = _xyz(xyz)
-        self._check_planar_move(target)
+        legs = [_xyz(p, "via") for p in (via or [])] + [target]
+        start = self._current_state().eef_pos
+        for a, b in zip([start, *legs], legs, strict=False):
+            self._check_planar_move(b, a)
+        if not 0.0 <= float(accel_mm) <= 20.0:
+            raise ValueError(f"accel_mm must be in [0, 20] mm per step, got {accel_mm!r}")
         kwargs: dict[str, Any] = {
             "xyz": list(target),
             "gripper": _gripper(gripper),
@@ -628,6 +824,14 @@ class LiberoRobot(RobotBase):
         if target_yaw is not None:
             kwargs["target_yaw"] = float(target_yaw)
             kwargs["yaw_step_clip"] = float(yaw_step_clip)
+        if via:
+            kwargs["via"] = [list(p) for p in legs[:-1]]
+        if accel_mm:
+            kwargs["accel_mm"] = float(accel_mm)
+        if watch:
+            kwargs.update(watch=True, lift_clip=float(lift_clip), slip_mm=float(slip_mm))
+        if guard_n:
+            kwargs["guard_n"] = float(guard_n)
 
         def build(p: dict[str, Any]) -> Move:
             dist = float(p.get("final_dist_m", math.inf))
@@ -640,6 +844,9 @@ class LiberoRobot(RobotBase):
                 max_steps=int(p.get("max_steps", max_steps)),
                 terminated=bool(p.get("terminated")),
                 truncated=bool(p.get("truncated")),
+                peak_step_mm=float(p.get("peak_step_mm") or 0.0),
+                watch=p.get("watch"),
+                guard=p.get("guard"),
             )
 
         return self._stateful("move_to", kwargs, build)
@@ -796,6 +1003,215 @@ class LiberoRobot(RobotBase):
             ),
         )
 
+    def grasp(
+        self,
+        force_n: float,
+        *,
+        approach_mm: float = 0.5,
+        build_mm: float = 0.5,
+        max_steps: int = 120,
+    ) -> Grasp:
+        """Close the gripper in place, regulating the finger force to ``force_n`` newtons.
+
+        The larger of the two finger normal forces is held at ``force_n``
+        (0 < force_n <= 20).  The regulation persists through later motions
+        whose ``gripper`` is ``+1``; ``gripper=-1`` and ``release`` end it.
+        Calling ``grasp`` again while holding changes the force in place.
+
+        Args:
+            force_n: target finger normal force in newtons.
+            approach_mm: finger closing speed before contact (mm per step).
+            build_mm: how fast the squeeze may build after contact (mm per step).
+            max_steps: simulator step budget.
+        Returns:
+            Grasp; check ``contact`` and ``settled``.  Too little force for
+            the object's weight lets it slip - check it rose after lifting.
+        """
+        f = float(force_n)
+        if not (math.isfinite(f) and 0.0 < f <= 20.0):
+            raise ValueError(f"force_n must be in (0, 20] newtons, got {force_n!r}")
+        for name, v in (("approach_mm", approach_mm), ("build_mm", build_mm)):
+            if not 0.05 <= float(v) <= 5.0:
+                raise ValueError(f"{name} must be in [0.05, 5] mm per step, got {v!r}")
+        kwargs = {
+            "force_n": f,
+            "approach_mm": float(approach_mm),
+            "build_mm": float(build_mm),
+            "max_steps": int(max_steps),
+        }
+
+        def build(p: dict[str, Any]) -> Grasp:
+            grip = p.get("grip") or {}
+            return Grasp(
+                target_n=float(p.get("force_n", f)),
+                contact=bool(p.get("contact")),
+                contact_step=None if p.get("contact_step") is None else int(p["contact_step"]),
+                settled=bool(p.get("settled")),
+                force_n=_pair(p.get("force_lr") or grip.get("force_n")),
+                peak_n=_pair(grip.get("peak_n")),
+                steps_used=int(p.get("steps_used", 0)),
+                gripper_opening=float(p.get("gripper_opening", 0.0)),
+                terminated=bool(p.get("terminated")),
+                truncated=bool(p.get("truncated")),
+            )
+
+        return self._stateful("grasp", kwargs, build)
+
+    def place(
+        self,
+        *,
+        speed_mm: float = 0.6,
+        max_drop_m: float = 0.12,
+        contact_frac: float = 0.3,
+        release: bool = True,
+        release_steps: int = 15,
+        retreat_m: float = 0.03,
+        fast_mm: float = 4.0,
+        slow_zone_m: float = 0.02,
+        seek_m: float = 0.03,
+        guard_tip: bool = False,
+        preview: bool = False,
+    ) -> Place:
+        """Set the held object down softly: lower until it touches, then let go.
+
+        Call it with the object over the spot where it should rest, at any
+        height (up to ``max_drop_m`` above it).  It first measures how far
+        the object and the gripper are above whatever lies below them; if the
+        gripper would land first (e.g. a finger over a basket rim) it shifts
+        sideways by up to ``seek_m`` to the nearest spot where the object lands
+        first (``shift_m``).  It then lowers the gripper straight down, fast
+        (``fast_mm`` per step) until ``slow_zone_m`` above the touch-down and
+        at ``speed_mm`` per step after, until the object's support force
+        reaches ``contact_frac`` of its weight, stops there and eases off any
+        press, then (``release``) opens and backs off ``retreat_m`` upward.
+        Only the last ``slow_zone_m`` is slow, so the touch-down is soft
+        whatever the starting height.  Without a touch-down within
+        ``max_drop_m`` (or if the object slips out) it stops and does not open.
+
+        If the gripper would still reach something before the object touches
+        down (``blocked``), it stops just short of it and does not open;
+        ``drop_if_released_m`` is how far the object would fall if released
+        there.  Then either re-grasp nearer the top of the object so it hangs
+        lower below the fingers, or ``release()`` if that fall is short.
+
+        Args:
+            speed_mm: descent per simulator step near the touch-down, mm
+                (0.2-10).  The arm tracks roughly a quarter of it; faster lands
+                harder (on the table ~0.9 N at 0.6, ~4 N at 1.5 for a 0.25 N can).
+            max_drop_m: largest descent before giving up, m.
+            contact_frac: touch-down threshold as a fraction of the weight.
+            release: open and retreat after the touch-down.
+            release_steps: simulator steps spent opening.
+            retreat_m: upward retreat after opening, m.
+            fast_mm: descent per simulator step above the slow zone, mm (0.2-10).
+            slow_zone_m: height above the touch-down where ``speed_mm`` takes
+                over, m (0.005-0.05).
+            seek_m: largest sideways shift, m (0-0.05; 0 = never shift).
+            guard_tip: before moving, predict from the collision geometry
+                whether the object would stay where it touches down if
+                released (``landing_stable``); if not (a rim or edge under one
+                end, a tilted hold) return at once with ``tip_risk`` and
+                nothing moved.  Without it the prediction is only reported.
+            preview: move nothing, only predict releasing from the current
+                x/y: ``landing_stable`` / ``com_margin_mm`` / ``tip_risk``,
+                ``hand_first`` (+ ``blocked_by``: what the gripper would hit
+                first) and ``object_drop_m``.  Cheap; use it to check an aim.
+        Returns:
+            Place; check ``contact`` and ``released`` (``support_peak_n`` is
+            the set-down impact).
+        """
+        if not 0.2 <= float(speed_mm) <= 10.0:
+            raise ValueError(f"speed_mm must be in [0.2, 10] mm per step, got {speed_mm!r}")
+        if not 0.0 < float(max_drop_m) <= 0.3:
+            raise ValueError(f"max_drop_m must be in (0, 0.3] m, got {max_drop_m!r}")
+        if not 0.05 <= float(contact_frac) <= 2.0:
+            raise ValueError(f"contact_frac must be in [0.05, 2], got {contact_frac!r}")
+        if not 0.0 <= float(retreat_m) <= 0.1:
+            raise ValueError(f"retreat_m must be in [0, 0.1] m, got {retreat_m!r}")
+        if not 0.2 <= float(fast_mm) <= 10.0:
+            raise ValueError(f"fast_mm must be in [0.2, 10] mm per step, got {fast_mm!r}")
+        if not 0.005 <= float(slow_zone_m) <= 0.05:
+            raise ValueError(f"slow_zone_m must be in [0.005, 0.05] m, got {slow_zone_m!r}")
+        if not 0.0 <= float(seek_m) <= 0.05:
+            raise ValueError(f"seek_m must be in [0, 0.05] m, got {seek_m!r}")
+        kwargs = {
+            "speed_mm": float(speed_mm),
+            "max_drop_m": float(max_drop_m),
+            "contact_frac": float(contact_frac),
+            "release": bool(release),
+            "release_steps": int(release_steps),
+            "retreat_m": float(retreat_m),
+            "fast_mm": float(fast_mm),
+            "slow_zone_m": float(slow_zone_m),
+            "seek_m": float(seek_m),
+        }
+        if guard_tip:
+            kwargs["guard_tip"] = True
+        if preview:
+            kwargs["preview"] = True
+
+        def build(p: dict[str, Any]) -> Place:
+            grip = p.get("grip") or {}
+            landing = p.get("landing")
+
+            def num(v: Any) -> float | None:
+                return None if v is None else float(v)
+
+            return Place(
+                contact=bool(p.get("contact")),
+                dropped=bool(p.get("dropped")),
+                blocked=bool(p.get("blocked")),
+                blocked_by=p.get("blocked_by") or (p.get("hand_on") if p.get("hand_first") else None),
+                hand_force_at_block_n=float(p.get("hand_force_at_block_n") or 0.0),
+                descended_m=float(p.get("descended_m", 0.0)),
+                support_at_contact_n=float(p.get("support_at_contact_n", 0.0)),
+                support_peak_n=float(grip.get("support_peak_n") or 0.0),
+                released=bool(p.get("released")),
+                steps_used=int(p.get("steps_used", 0)),
+                final_eef_pos=_xyz(p.get("final_eef_pos") or (0.0, 0.0, 0.0), "final_eef_pos"),
+                terminated=bool(p.get("terminated")),
+                truncated=bool(p.get("truncated")),
+                drop_if_released_m=None
+                if p.get("drop_if_released_m") is None
+                else float(p["drop_if_released_m"]),
+                shift_m=_pair(p.get("shift_m")),
+                tip_risk=bool(p.get("tip_risk")),
+                landing_stable=None if not landing else bool(landing.get("stable")),
+                com_margin_mm=None if not landing else num(landing.get("com_margin_mm")),
+                max_gap_mm=None if not landing else num(landing.get("max_gap_mm")),
+                support_on=None if not landing else landing.get("support_on"),
+                hand_first=None if "hand_first" not in p else bool(p["hand_first"]),
+                object_drop_m=num((p.get("clearance_m") or {}).get("object")) if p.get("preview") else None,
+            )
+
+        return self._stateful("place", kwargs, build)
+
+    def grip_state(self) -> GripForce | None:
+        """Finger forces measured during the latest motion call (None before any).
+
+        Reads what that call reported; it does not step the simulator.
+        """
+        g = self._last_grip
+        if g is None:
+            return None
+        return GripForce(
+            mode=str(g.get("mode", "stock")),
+            target_n=None if g.get("target_n") is None else float(g["target_n"]),
+            force_n=_pair(g.get("force_n")),
+            peak_n=_pair(g.get("peak_n")),
+            touching=bool(g.get("touching")),
+            opening_m=float(g.get("opening_m", 0.0)),
+            held=g.get("held"),
+            held_at_start=g.get("held_start"),
+            slip_mm=float(g.get("slip_mm") or 0.0),
+            object=g.get("object"),
+            support_n=float(g.get("support_n") or 0.0),
+            support_peak_n=float(g.get("support_peak_n") or 0.0),
+            weight_n=None if g.get("weight_n") is None else float(g["weight_n"]),
+            in_hand_m=_tuple3(g.get("in_hand_m")),
+            tilt_deg=None if g.get("tilt_deg") is None else float(g["tilt_deg"]),
+        )
+
     # -- frozen VLA skills --------------------------------------------------
 
     def pi0_pick(
@@ -807,6 +1223,7 @@ class LiberoRobot(RobotBase):
         gripper_closed_thresh: float = 0.06,
         gripper_open_thresh: float = 0.0,
         descent_thresh: float = 0.10,
+        stop_when_held: bool = False,
     ) -> Pick:
         """Let the frozen Pi0.5 VLA perform a closed-loop grasp.
 
@@ -820,6 +1237,12 @@ class LiberoRobot(RobotBase):
         the lift, the gripper closure and the images; then script the carry
         and release yourself.
 
+        ``stop_when_held=True`` stops as soon as the fingers have closed after
+        the descent, before the VLA lifts or carries anything: the VLA knows
+        the trained tasks and may otherwise drag the object to its
+        destination on its own.  Lift it yourself (``move_to`` straight up,
+        ``gripper=+1``).
+
         Returns:
             Pick; ``success`` is a heuristic - verify with ``state()`` and the
             wrist image before carrying.
@@ -832,6 +1255,8 @@ class LiberoRobot(RobotBase):
             "gripper_open_thresh": float(gripper_open_thresh),
             "descent_thresh": float(descent_thresh),
         }
+        if stop_when_held:
+            kwargs["stop_when_held"] = True
         return self._stateful(
             "pi0_pick",
             kwargs,
@@ -926,10 +1351,40 @@ class LiberoRobot(RobotBase):
         if tool == "view_env_state":
             state = payload.get("state") or {}
             out["eef_pos"] = state.get("robot0_eef_pos")
+        grip = payload.get("grip")
+        if isinstance(grip, dict):
+            self._last_grip = grip
+            weight = grip.get("weight_n") or 0.0
+            impact = (grip.get("support_peak_n") or 0.0) > 1.5 * weight + 0.05
+            if grip.get("mode") == "force" or max(grip.get("peak_n") or [0.0]) > 0.0 or impact:
+                out["grip"] = {
+                    k: grip[k]
+                    for k in (
+                        "mode", "target_n", "force_n", "peak_n", "held", "slip_mm",
+                        "object", "support_n", "support_peak_n", "weight_n",
+                        "hand_peak_n", "hand_with", "in_hand_m", "tilt_deg",
+                    )
+                    if k in grip
+                }
+        if tool == "place":
+            for k in ("contact", "released", "blocked", "blocked_by", "drop_if_released_m", "shift_m"):
+                if k in payload:
+                    out[k] = payload[k]
+        for k in ("watch", "guard"):
+            if k in payload:
+                out[k] = payload[k]
+        steps_mm = (grip or {}).get("step_mm") if isinstance(grip, dict) else None
+        if steps_mm:
+            # arm travel per control step: speed and standstill (pauses) of the call
+            out["motion"] = {
+                "moved_mm": round(sum(steps_mm), 1),
+                "peak_mm": max(steps_mm),
+                "still_steps": sum(v < 0.5 for v in steps_mm),
+            }
         return out
 
-    def _check_planar_move(self, target: tuple[float, float, float]) -> None:
-        current = self._current_state().eef_pos
+    def _check_planar_move(self, target: tuple[float, float, float], current: Sequence[float] | None = None) -> None:
+        current = self._current_state().eef_pos if current is None else current
         planar = math.hypot(target[0] - current[0], target[1] - current[1])
         if planar > MAX_PLANAR_MOVE_M + 1e-6:
             raise ValueError(
@@ -962,6 +1417,7 @@ __all__ = [
     "Move",
     "MovePose",
     "Pick",
+    "Place",
     "RESULT_TYPES",
     "RegionCenter",
     "Release",

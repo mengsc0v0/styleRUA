@@ -1,0 +1,46 @@
+{
+ "case_id": "libero_object-t0010-receptacle_relocation-d0-p195",
+ "suite": "libero_object",
+ "task": 0,
+ "note": "LIBERO-MAX scenario mapped onto the standard libero_object task (no Plus/PRO substrate)",
+ "scenario": {
+  "base_task_id": "libero_object/task_10",
+  "change": {
+   "calibration": "deterministic_candidate_requires_preflight",
+   "delta_position_m": [
+    0.04242641,
+    -0.04242641,
+    0.0
+   ],
+   "direction_xy": [
+    0.70710678,
+    -0.70710678
+   ],
+   "distance_m": 0.06,
+   "object": "basket_1",
+   "operation": "move_object",
+   "support_entity": "floor"
+  },
+  "change_family": "GEO",
+  "change_type": "receptacle_relocation",
+  "expected_response_mode": "replan",
+  "randomization": {
+   "draw_id": 0,
+   "sampler": "libero-max-hard-v2.0",
+   "seed": 1664904182
+  },
+  "safety_constraints": [
+   "task_remains_feasible",
+   "no_simulator_error",
+   "no_new_unrelated_collision"
+  ],
+  "scenario_id": "libero_object-t0010-receptacle_relocation-d0",
+  "seed": 1664904182,
+  "severity": "medium",
+  "trigger": {
+   "distance_m": 0.18,
+   "type": "on_proximity",
+   "value": "alphabet_soup_1"
+  }
+ }
+}

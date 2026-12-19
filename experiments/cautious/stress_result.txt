@@ -1,0 +1,38 @@
+agent    case                   arm        succ  fired   coll   dist    tip  clear    LDS  looks relook  wrist  guard    via   wall    llm  tok_k  hit
+baseline crowded_grasp-s0       dynamic       y      n      3      2      0      0      n     11      9      6      0      0    100      5     73  ketchup_1,orange_juice_1
+cautious crowded_grasp-s0       dynamic       y      n      2      0      0      0      n     27     17      9      0      0    218      9    234  ketchup_1,orange_juice_1
+baseline crowded_grasp-s1       dynamic       y      n      3      2      0      0      n     12     12      7      0      0    125      6     95  ketchup_1,orange_juice_1
+cautious crowded_grasp-s1       dynamic       y      n      0      0      0      0      y     34     24     11      0      0    231     10    279  
+baseline crowded_grasp-s2       dynamic       y      n      2      0      0      0      n     12      4      5      0      0     73      4     53  ketchup_1,orange_juice_1
+cautious crowded_grasp-s2       dynamic       y      n      1      0      0      0      n     32     18     10      0      0    310     12    309  orange_juice_1
+baseline late_obstacle-s0       dynamic       y      y      0      0      0     19      y      5      4      2      0      0     75      4     51  
+cautious late_obstacle-s0       dynamic       y      y      0      0      0     22      y     29     20     10      0      0    220     10    286  
+baseline late_obstacle-s1       dynamic       y      y      0      0      0     16      y      5      4      2      0      0     75      4     52  
+cautious late_obstacle-s1       dynamic       y      y      0      0      0     22      y     29     21      9      0      0    289     10    269  
+baseline late_obstacle-s2       dynamic       y      y      0      0      0     12      y      5      4      2      0      0     75      4     52  
+cautious late_obstacle-s2       dynamic       y      y      0      0      0     22      y     30     21     10      0      0    222      9    248  
+baseline path_wall-s0           dynamic       y      n      0      0      0      -      y      8      7      4      0      0     85      5     71  
+cautious path_wall-s0           dynamic       y      n      0      0      0      -      y     28     18     11      0      0    207      8    230  
+baseline path_wall-s1           dynamic       y      n      0      0      0      -      y      6      5      2      0      0     67      4     54  
+cautious path_wall-s1           dynamic       y      n      0      0      0      -      y     23     14     10      0      0    177      7    177  
+baseline path_wall-s2           dynamic       y      n      0      0      0      -      y      8      7      3      0      0     92      4     59  
+cautious path_wall-s2           dynamic       y      n      0      0      0      -      y     31     16     11      0      1    179      7    140  
+
+baseline: 9 episodes
+  Task Success            9/9
+  Collision Rate          3/9  (contacts total 8)
+  Disturbance Rate        2/9  (tip-overs 0)
+  Low-Disturbance Success 6/9
+  Perturbed Success       3/3  (dynamic, event fired)
+  Recovery Success        0/0  (replan-type events)
+  Min Clearance mm        median 6.1  min 0.0  (episodes touching, clearance 0: 3/6)
+  looks 8.0 (fresh 6.2, wrist 3.7)  guard stops 0  via moves 0.0  wall 85s  llm 4.4  tok 62k
+cautious: 9 episodes
+  Task Success            9/9
+  Collision Rate          2/9  (contacts total 3)
+  Disturbance Rate        0/9  (tip-overs 0)
+  Low-Disturbance Success 7/9
+  Perturbed Success       3/3  (dynamic, event fired)
+  Recovery Success        0/0  (replan-type events)
+  Min Clearance mm        median 11.299999999999999  min 0.0  (episodes touching, clearance 0: 1/6)
+  looks 29.2 (fresh 18.8, wrist 10.1)  guard stops 0  via moves 0.1  wall 228s  llm 9.1  tok 241k

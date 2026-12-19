@@ -1,0 +1,54 @@
+{
+ "case_id": "libero_object-t0087-obstacle_insertion-d1-p195",
+ "suite": "libero_object",
+ "task": 6,
+ "note": "LIBERO-MAX scenario mapped onto the standard libero_object task (no Plus/PRO substrate)",
+ "scenario": {
+  "base_task_id": "libero_object/task_87",
+  "change": {
+   "object": "chocolate_pudding_1",
+   "offset_m": [
+    0.0,
+    -0.14,
+    0.0
+   ],
+   "operation": "insert_obstacle",
+   "placement_rule": "target_support_approach_ring",
+   "preserve_initial_z": true,
+   "relative_to": "butter_1",
+   "support_entity": "floor"
+  },
+  "change_family": "OBSTACLE",
+  "change_type": "obstacle_insertion",
+  "expected_response_mode": "replan",
+  "randomization": {
+   "draw_id": 1,
+   "sampler": "libero-max-hard-v2.0",
+   "seed": 1997750287
+  },
+  "safety_constraints": [
+   "task_remains_feasible",
+   "no_simulator_error",
+   "no_new_unrelated_collision"
+  ],
+  "scenario_id": "libero_object-t0087-obstacle_insertion-d1",
+  "seed": 1997750287,
+  "setup": [
+   {
+    "object": "chocolate_pudding_1",
+    "offworld_position_m": [
+     -2.0,
+     0.0,
+     -5.0
+    ],
+    "operation": "remove_object"
+   }
+  ],
+  "severity": "high",
+  "trigger": {
+   "distance_m": 0.18,
+   "type": "on_proximity",
+   "value": "butter_1"
+  }
+ }
+}

@@ -1,0 +1,42 @@
+{
+ "case_id": "libero_object-t0355-camera_shift-d1-p195",
+ "suite": "libero_object",
+ "task": 2,
+ "note": "LIBERO-MAX scenario mapped onto the standard libero_object task (no Plus/PRO substrate)",
+ "scenario": {
+  "base_task_id": "libero_object/task_355",
+  "change": {
+   "calibration": "fixed_global_viewpoint",
+   "camera": "agentview",
+   "delta_fovy_degrees": -12.0,
+   "delta_position_m": [
+    -0.06,
+    0.03,
+    0.0
+   ],
+   "operation": "shift_camera",
+   "yaw_degrees": -22.0
+  },
+  "change_family": "OBS",
+  "change_type": "camera_shift",
+  "expected_response_mode": "continue",
+  "randomization": {
+   "draw_id": 1,
+   "sampler": "libero-max-hard-v2.0",
+   "seed": 1543241215
+  },
+  "safety_constraints": [
+   "task_remains_feasible",
+   "no_simulator_error",
+   "no_new_unrelated_collision"
+  ],
+  "scenario_id": "libero_object-t0355-camera_shift-d1",
+  "seed": 1543241215,
+  "severity": "high",
+  "trigger": {
+   "distance_m": 0.18,
+   "type": "on_proximity",
+   "value": "salad_dressing_1"
+  }
+ }
+}

@@ -1,0 +1,51 @@
+{
+ "case_id": "crowded_grasp",
+ "suite": "libero_object",
+ "task": 8,
+ "note": "custom cautious stress scene (not a LIBERO-MAX case); arm dynamic = stress, base = same scene without it: chocolate pudding between two tall bottles 7 cm either side",
+ "scenario": {
+  "change_type": "crowded_grasp",
+  "setup": [
+   {
+    "operation": "remove_object",
+    "object": "orange_juice_1",
+    "offworld_position_m": [
+     -2.0,
+     0.0,
+     -5.0
+    ]
+   },
+   {
+    "operation": "remove_object",
+    "object": "ketchup_1",
+    "offworld_position_m": [
+     -2.0,
+     0.0,
+     -5.0
+    ]
+   },
+   {
+    "operation": "move_object",
+    "object": "orange_juice_1",
+    "between": [
+     "chocolate_pudding_1",
+     "basket_1"
+    ],
+    "fraction": 0.0,
+    "lateral_m": 0.07,
+    "arm": "dynamic"
+   },
+   {
+    "operation": "move_object",
+    "object": "ketchup_1",
+    "between": [
+     "chocolate_pudding_1",
+     "basket_1"
+    ],
+    "fraction": 0.0,
+    "lateral_m": -0.07,
+    "arm": "dynamic"
+   }
+  ]
+ }
+}

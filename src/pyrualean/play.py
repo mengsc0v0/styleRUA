@@ -48,6 +48,7 @@ from .openai_runtime import run_openai_agent
 from .prompt import api_reference, knowledge_text
 from .robots import ROBOTS, RobotAdapter, get_adapter
 from .sandbox import DESCRIPTION as SANDBOX_DESCRIPTION
+from . import style as style_lib
 
 #: RPent's LIBERO guides (the default set for ``--guides`` on that robot).
 GUIDE_NAMES = ("strict_hybrid_guide.md", "pro_hybrid_guide.md", "env_calibration.md")
@@ -128,11 +129,13 @@ def build_prompt(
     budget_mode: str = "wall",
     adapter: RobotAdapter | None = None,
     primitives: str = "full",
+    style_text: str = "",
 ) -> str:
     """The code arm's prompt: contract, API reference, knowledge, task card.
 
     ``primitives="no-vla"`` renders the reference and the knowledge without
     the robot's VLA primitives and names only the remaining services.
+    ``style_text`` (a :mod:`pyrualean.style` section) goes before the card.
     """
 
     adapter = adapter or get_adapter(getattr(card, "robot", "libero"))
@@ -153,6 +156,7 @@ def build_prompt(
             contract.rstrip(),
             "# API reference (the `robo` object)\n\n" + reference,
             knowledge_text(adapter.knowledge, primitives=primitives).strip(),
+            *([style_text.strip()] if style_text.strip() else []),
             card.render(),
         ]
     )
@@ -471,6 +475,9 @@ def play_episode(
     claude_cli: str | None = None,
     primitives: str = "full",
     openai_options: dict[str, Any] | None = None,
+    style: str = "none",
+    style_memory: str = "off",
+    style_memory_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Run one episode of ``arm`` on ``cell`` and write ``result.json``.
 
@@ -532,6 +539,10 @@ def play_episode(
             "source": str(source),
             "files": copy_guides(source, workspace / "guides", names),
         }
+    if style not in style_lib.STYLES or style_memory not in style_lib.MEMORY_MODES:
+        raise ValueError(f"unknown style {style!r} or style memory mode {style_memory!r}")
+    # resolved now: the episode later chdirs into the scratch workspace
+    memory_path = Path(style_memory_path or style_lib.default_memory_path(style)).expanduser().resolve()
     started = time.perf_counter()
     result: dict[str, Any] = {
         "schema": RESULT_SCHEMA,
@@ -549,6 +560,9 @@ def play_episode(
         "images": images,
         "feedback": feedback,
         "guides": guide_record,
+        "style": None
+        if style == "none"
+        else {"name": style, "memory": style_memory, "memory_path": str(memory_path)},
         "max_turns": max_turns,
         "budget_mode": "calls" if max_turns else "wall",
         "environment_success": False,
@@ -619,6 +633,13 @@ def play_episode(
             annotations={"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
         )
         mcp_url = server.start()
+        style_text = ""
+        if style != "none":
+            memory = style_lib.load_memory(memory_path) if style_memory != "off" else []
+            style_text = style_lib.render_section(
+                style, memory, getattr(card, "object_names", None) or ()
+            )
+            result["style"]["memory_attempts_read"] = len(memory)
         prompt = build_prompt(
             arm,
             card,
@@ -630,6 +651,7 @@ def play_episode(
             budget_mode="calls" if max_turns else "wall",
             adapter=adapter,
             primitives=primitives,
+            style_text=style_text,
         )
         (out_dir / "prompt.txt").write_text(prompt, encoding="utf-8")
         result["prompt"] = {
@@ -860,6 +882,11 @@ def play_episode(
                 json.dumps(arm_toolkit.turns, indent=2, ensure_ascii=False) + "\n"
             )
         ledger.write_jsonl(out_dir / "calls.jsonl")
+        if style != "none":
+            try:
+                _file_style(result, ledger, cell, out_dir, style_memory, memory_path)
+            except Exception as exc:  # noqa: BLE001 - never lose result.json over the library
+                result["notes"].append(f"style library not updated: {type(exc).__name__}: {exc}")
         if server is not None:
             with contextlib.suppress(Exception):
                 server.stop()
@@ -869,6 +896,66 @@ def play_episode(
             json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
     return result
+
+
+def _file_style(
+    result: dict[str, Any],
+    ledger: Ledger,
+    cell: Any,
+    out_dir: Path,
+    memory_mode: str,
+    memory_path: Path,
+) -> None:
+    """Record the episode's library rows (gentle: grasp attempts; precise:
+    placement errors; swift: carries and set-downs; cautious: contacts,
+    disturbances and guard stops) in ``result.json`` and, in
+    ``readwrite`` mode, append them
+    to the experience library (only when the agent actually ran: boot and
+    provider failures teach nothing)."""
+
+    context = {
+        "suite": cell.suite,
+        "task": cell.task,
+        "seed": cell.seed,
+        "task_language": result.get("task_language"),
+        "run": str(out_dir),
+        "episode_success": bool(result.get("environment_success")),
+    }
+    if result["style"]["name"] == "precise":
+        states_path = out_dir / "states.json"
+        states = json.loads(states_path.read_text(encoding="utf-8")) if states_path.is_file() else None
+        prior = style_lib.load_memory(memory_path) if memory_mode != "off" else []
+        attempts = style_lib.placement_rows(states, (r.to_dict() for r in ledger.records), prior, context)
+        result["style"]["placements"] = [
+            {k: a[k] for k in ("object", "target", "error_mm", "error_norm_mm", "tilt_deg", "in_hand_mm", "correction_mm")}
+            for a in attempts
+        ]
+    elif result["style"]["name"] == "cautious":
+        states_path = out_dir / "states.json"
+        states = json.loads(states_path.read_text(encoding="utf-8")) if states_path.is_file() else None
+        attempts = style_lib.cautious_rows(states, (r.to_dict() for r in ledger.records), context)
+        result["style"]["incidents"] = [
+            {k: v for k, v in a.items() if k not in context and k != "time"} for a in attempts
+        ]
+    elif result["style"]["name"] == "swift":
+        attempts = style_lib.speed_rows((r.to_dict() for r in ledger.records), context)
+        result["style"]["moves"] = [
+            {k: a.get(k) for k in ("phase", "object", "step_clip", "outcome", "slip_mm", "steps", "support_peak_n")}
+            for a in attempts
+        ]
+    else:
+        attempts = style_lib.episode_attempts((r.to_dict() for r in ledger.records), context)
+        result["style"]["attempts"] = [
+            {
+                k: a[k]
+                for k in ("object", "force_n", "outcome", "slip_mm", "grip_peak_n", "place_peak_n", "placed", "weight_n")
+            }
+            for a in attempts
+        ]
+    written = 0
+    if memory_mode == "readwrite" and result["status"] not in ("boot_error", "planner_error"):
+        written = style_lib.append_memory(memory_path, attempts)
+    result["style"]["memory_attempts_written"] = written
 
 
 def _openai_options(args: argparse.Namespace) -> dict[str, Any]:
@@ -1009,6 +1096,24 @@ def build_parser(
         default=setting("PRIMITIVES", "full"),
         help="primitive set: full, or no-vla (the VLA primitives hidden and refused)",
     )
+    parser.add_argument(
+        "--style",
+        choices=style_lib.STYLES,
+        default="none",
+        help="manipulation style section for the prompt (gentle: least stable grip force, soft placing; "
+        "precise: objects placed centred on their targets; swift: shortest time; cautious: no contact with non-task objects, adapts to scene changes)",
+    )
+    parser.add_argument(
+        "--style-memory",
+        choices=style_lib.MEMORY_MODES,
+        default="readwrite",
+        help="style experience library: off, read (into the prompt), readwrite (also file this episode)",
+    )
+    parser.add_argument(
+        "--style-memory-path",
+        default=None,
+        help="experience library JSONL (default runs/_style-memory/<style>.jsonl)",
+    )
     return parser, host
 
 
@@ -1037,6 +1142,9 @@ def episode_options(args: argparse.Namespace, robot: str, host: Any) -> dict[str
         claude_cli=args.claude_cli,
         primitives=args.primitives,
         openai_options=_openai_options(args) if args.runtime == "openai" else None,
+        style=args.style,
+        style_memory=args.style_memory,
+        style_memory_path=args.style_memory_path,
     )
 
 

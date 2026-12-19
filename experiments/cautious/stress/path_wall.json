@@ -1,0 +1,51 @@
+{
+ "case_id": "path_wall",
+ "suite": "libero_object",
+ "task": 5,
+ "note": "custom cautious stress scene (not a LIBERO-MAX case); arm dynamic = stress, base = same scene without it: two tall cartons side by side halfway between target and basket",
+ "scenario": {
+  "change_type": "path_wall",
+  "setup": [
+   {
+    "operation": "remove_object",
+    "object": "milk_1",
+    "offworld_position_m": [
+     -2.0,
+     0.0,
+     -5.0
+    ]
+   },
+   {
+    "operation": "remove_object",
+    "object": "orange_juice_1",
+    "offworld_position_m": [
+     -2.0,
+     0.0,
+     -5.0
+    ]
+   },
+   {
+    "operation": "move_object",
+    "object": "milk_1",
+    "between": [
+     "tomato_sauce_1",
+     "basket_1"
+    ],
+    "fraction": 0.5,
+    "lateral_m": 0.045,
+    "arm": "dynamic"
+   },
+   {
+    "operation": "move_object",
+    "object": "orange_juice_1",
+    "between": [
+     "tomato_sauce_1",
+     "basket_1"
+    ],
+    "fraction": 0.5,
+    "lateral_m": -0.045,
+    "arm": "dynamic"
+   }
+  ]
+ }
+}

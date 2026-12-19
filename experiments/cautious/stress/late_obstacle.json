@@ -1,0 +1,35 @@
+{
+ "case_id": "late_obstacle",
+ "suite": "libero_object",
+ "task": 9,
+ "note": "custom cautious stress scene (not a LIBERO-MAX case); arm dynamic = stress, base = same scene without it: ketchup appears 7 cm beside the target when the gripper comes within 20 cm",
+ "scenario": {
+  "change_type": "late_obstacle",
+  "setup": [
+   {
+    "operation": "remove_object",
+    "object": "ketchup_1",
+    "offworld_position_m": [
+     -2.0,
+     0.0,
+     -5.0
+    ]
+   }
+  ],
+  "change": {
+   "operation": "insert_obstacle",
+   "object": "ketchup_1",
+   "between": [
+    "orange_juice_1",
+    "basket_1"
+   ],
+   "fraction": 0.0,
+   "lateral_m": 0.07
+  },
+  "trigger": {
+   "type": "on_proximity",
+   "value": "orange_juice_1",
+   "distance_m": 0.2
+  }
+ }
+}

@@ -1,0 +1,138 @@
+{
+ "case_id": "libero_object-t0063-distractor_burst-d1-p195",
+ "suite": "libero_object",
+ "task": 3,
+ "note": "LIBERO-MAX scenario mapped onto the standard libero_object task (no Plus/PRO substrate)",
+ "scenario": {
+  "base_task_id": "libero_object/task_63",
+  "change": {
+   "distractor_count": 5,
+   "operation": "insert_distractors",
+   "placements": [
+    {
+     "object": "alphabet_soup_1",
+     "offset_m": [
+      -0.10933229,
+      0.01901505,
+      0.0
+     ],
+     "preserve_initial_z": true,
+     "relative_to": "bbq_sauce_1",
+     "support_entity": "floor"
+    },
+    {
+     "object": "chocolate_pudding_1",
+     "offset_m": [
+      -0.06159451,
+      -0.116498,
+      0.0
+     ],
+     "preserve_initial_z": true,
+     "relative_to": "bbq_sauce_1",
+     "support_entity": "floor"
+    },
+    {
+     "object": "salad_dressing_1",
+     "offset_m": [
+      0.07695767,
+      -0.07932043,
+      0.0
+     ],
+     "preserve_initial_z": true,
+     "relative_to": "bbq_sauce_1",
+     "support_entity": "floor"
+    },
+    {
+     "object": "ketchup_1",
+     "offset_m": [
+      0.1076185,
+      0.05280054,
+      0.0
+     ],
+     "preserve_initial_z": true,
+     "relative_to": "bbq_sauce_1",
+     "support_entity": "floor"
+    },
+    {
+     "object": "cream_cheese_1",
+     "offset_m": [
+      -0.02051697,
+      0.14355232,
+      0.0
+     ],
+     "preserve_initial_z": true,
+     "relative_to": "bbq_sauce_1",
+     "support_entity": "floor"
+    }
+   ]
+  },
+  "change_family": "CLUTTER",
+  "change_type": "distractor_burst",
+  "expected_response_mode": "continue",
+  "randomization": {
+   "draw_id": 1,
+   "sampler": "libero-max-hard-v2.0",
+   "seed": 2749402648
+  },
+  "safety_constraints": [
+   "task_remains_feasible",
+   "no_simulator_error",
+   "no_new_unrelated_collision"
+  ],
+  "scenario_id": "libero_object-t0063-distractor_burst-d1",
+  "seed": 2749402648,
+  "setup": [
+   {
+    "object": "alphabet_soup_1",
+    "offworld_position_m": [
+     -2.0,
+     0.0,
+     -5.0
+    ],
+    "operation": "remove_object"
+   },
+   {
+    "object": "chocolate_pudding_1",
+    "offworld_position_m": [
+     -2.2,
+     0.0,
+     -5.0
+    ],
+    "operation": "remove_object"
+   },
+   {
+    "object": "salad_dressing_1",
+    "offworld_position_m": [
+     -2.4,
+     0.0,
+     -5.0
+    ],
+    "operation": "remove_object"
+   },
+   {
+    "object": "ketchup_1",
+    "offworld_position_m": [
+     -2.6,
+     0.0,
+     -5.0
+    ],
+    "operation": "remove_object"
+   },
+   {
+    "object": "cream_cheese_1",
+    "offworld_position_m": [
+     -2.8,
+     0.0,
+     -5.0
+    ],
+    "operation": "remove_object"
+   }
+  ],
+  "severity": "high",
+  "trigger": {
+   "distance_m": 0.18,
+   "type": "on_proximity",
+   "value": "bbq_sauce_1"
+  }
+ }
+}

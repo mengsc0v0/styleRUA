@@ -31,6 +31,7 @@ from .evaluation.metrics import load_episode_result, summarize
 from .evaluation.rpent import parse_rpent_run
 from .prompt import TaskCard, api_reference, render_prompt
 from .runner import run_host
+from .style import MEMORY_MODES, STYLES
 
 HOST_MODULE = "pyrualean.hosts.rpent_{robot}"
 #: Extra wall-clock allowed for RPent's servers to start before the policy
@@ -225,6 +226,10 @@ def cmd_play(args: argparse.Namespace) -> int:
         argv += ["--guides"]
     if args.guides_dir:
         argv += ["--guides-dir", args.guides_dir]
+    if args.style != "none":
+        argv += ["--style", args.style, "--style-memory", args.style_memory]
+        if args.style_memory_path:
+            argv += ["--style-memory-path", str(Path(args.style_memory_path).resolve())]
     if args.max_turns is not None:
         argv += ["--max-turns", str(args.max_turns)]
     if args.vla_endpoint:
@@ -378,6 +383,23 @@ def main(argv: list[str] | None = None) -> int:
         help="give the agent RPent's LIBERO operating guides in its workspace",
     )
     play.add_argument("--guides-dir", default=None, help="directory holding the three guides")
+    play.add_argument(
+        "--style",
+        choices=STYLES,
+        default="none",
+        help="manipulation style (gentle: least stable grip force, soft placing; precise: centred placing; swift: shortest time; cautious: no contact with non-task objects, adapts to scene changes)",
+    )
+    play.add_argument(
+        "--style-memory",
+        choices=MEMORY_MODES,
+        default="readwrite",
+        help="style experience library: off, read, or readwrite (also file this episode)",
+    )
+    play.add_argument(
+        "--style-memory-path",
+        default=None,
+        help="experience library JSONL (default runs/_style-memory/<style>.jsonl)",
+    )
     play.add_argument("--max-turns", type=int, default=None, help="decision budget (tool calls)")
     play.add_argument("--vla-endpoint", default=None, help="host:port of a shared Pi0.5 server")
     play.add_argument("--sam3-endpoint", default=None, help="host:port of a shared SAM3 server")

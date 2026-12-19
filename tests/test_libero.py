@@ -29,6 +29,19 @@ def test_move_to_returns_a_typed_result_with_reached(robo, backend):
     assert stalled.reached is False
 
 
+def test_move_to_passes_via_accel_watch_only_when_set(robo, backend):
+    robo.move_to([0.05, -0.10, 0.60])
+    assert not {"via", "accel_mm", "watch", "guard_n"} & set(backend.calls[-1][1])
+    robo.move_to([0.05, 0.10, 0.60], via=[[0.0, 0.0, 0.6]], accel_mm=5, watch=True, slip_mm=1.5, guard_n=1)
+    kw = backend.calls[-1][1]
+    assert kw["via"] == [[0.0, 0.0, 0.6]] and kw["accel_mm"] == 5.0
+    assert kw["watch"] is True and kw["slip_mm"] == 1.5 and kw["guard_n"] == 1.0
+    with pytest.raises(ValueError, match="0.3"):  # every leg is checked
+        robo.move_to([0.05, 0.10, 0.60], via=[[0.4, 0.0, 0.6]])
+    with pytest.raises(ValueError, match="accel_mm"):
+        robo.move_to([0.05, 0.10, 0.60], accel_mm=30)
+
+
 def test_planar_moves_over_0_30_m_are_refused_before_dispatch(robo, backend):
     before = len(backend.calls)
     with pytest.raises(ValueError, match="0.3"):
@@ -140,3 +153,36 @@ def test_state_orientation_helpers():
     )
     assert state.eef_yaw == pytest.approx(0.0)
     assert abs(state.eef_pitch) == pytest.approx(3.141592653589793)
+
+
+def test_place_validates_its_speed_profile_before_dispatch(robo, backend):
+    for bad in ({"fast_mm": 0.1}, {"slow_zone_m": 0.001}, {"seek_m": 0.2}):
+        with pytest.raises(ValueError):
+            robo.place(**bad)
+    assert all(name != "place" for name, _ in backend.calls)
+
+
+def test_place_reports_landing_prediction_and_preview(robo, backend):
+    landing = {"stable": False, "com_margin_mm": -21.5, "max_gap_mm": 30.2,
+               "support_on": "basket_1"}
+
+    def _do_place(**kw):
+        if kw.get("preview"):
+            return {"name": "place", "preview": True, "contact": False,
+                    "hand_first": True, "hand_on": "basket_1", "tip_risk": True,
+                    "landing": landing, "clearance_m": {"object": 0.09, "hand": 0.07},
+                    "steps_used": 0}
+        return {"name": "place", "contact": False, "tip_risk": True,
+                "landing": landing, "steps_used": 0}
+
+    backend._do_place = _do_place
+    guarded = robo.place(seek_m=0.0, guard_tip=True)
+    sent = backend.calls[-1][1]
+    assert sent["seek_m"] == 0.0 and sent["guard_tip"] is True and "preview" not in sent
+    assert guarded.tip_risk and guarded.landing_stable is False
+    assert guarded.com_margin_mm == pytest.approx(-21.5)
+    assert guarded.support_on == "basket_1" and guarded.hand_first is None
+    peek = robo.place(preview=True)
+    assert backend.calls[-1][1].get("preview") is True
+    assert peek.hand_first and peek.blocked_by == "basket_1"
+    assert peek.object_drop_m == pytest.approx(0.09)
